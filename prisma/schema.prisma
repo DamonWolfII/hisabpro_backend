@@ -1,0 +1,517 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum DealerStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum BusinessType {
+  PROPRIETORSHIP
+  PARTNERSHIP
+  PRIVATE_LIMITED
+  OTHER
+}
+
+enum UserType {
+  SUPER_ADMIN
+  OWNER
+  STAFF
+  AUDITOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum BranchStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum WarehouseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProductStatus {
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum StockMovementType {
+  OPENING_STOCK
+
+  PURCHASE_IN
+  PURCHASE_RETURN_OUT
+
+  SALE_OUT
+  SALES_RETURN_IN
+
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+
+  TRANSFER_IN
+  TRANSFER_OUT
+
+  DAMAGE_OUT
+  EXPIRED_OUT
+}
+
+// ==========================================
+// PRODUCT CATEGORIES
+// ==========================================
+
+model Category {
+  id       String @id @default(uuid()) @db.Uuid
+  dealerId String @db.Uuid
+
+  name        String
+  description String?
+  parentId    String?   @db.Uuid
+  isActive    Boolean   @default(true)
+  products    Product[]
+
+  dealer Dealer @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+
+  parent   Category?  @relation("CategoryHierarchy", fields: [dealerId, parentId], references: [dealerId, id], onDelete: Restrict)
+  children Category[] @relation("CategoryHierarchy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, id])
+  @@unique([dealerId, name])
+  @@index([dealerId])
+  @@index([dealerId, parentId])
+}
+
+// ==========================================
+// PRODUCT UNITS
+// ==========================================
+
+model Unit {
+  id       String @id @default(uuid()) @db.Uuid
+  dealerId String @db.Uuid
+
+  name        String
+  code        String
+  description String?
+  isActive    Boolean @default(true)
+
+  baseProducts     Product[] @relation("ProductBaseUnit")
+  purchaseProducts Product[] @relation("ProductPurchaseUnit")
+  salesProducts    Product[] @relation("ProductSalesUnit")
+
+  dealer Dealer @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+
+  conversionsFrom UnitConversion[] @relation("UnitFrom")
+  conversionsTo   UnitConversion[] @relation("UnitTo")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, id])
+  @@unique([dealerId, code])
+  @@index([dealerId])
+}
+
+// ==========================================
+// UNIT CONVERSIONS
+// ==========================================
+
+model UnitConversion {
+  id       String @id @default(uuid()) @db.Uuid
+  dealerId String @db.Uuid
+
+  fromUnitId String @db.Uuid
+  toUnitId   String @db.Uuid
+
+  factor Decimal @db.Decimal(18, 6)
+
+  fromUnit Unit @relation("UnitFrom", fields: [dealerId, fromUnitId], references: [dealerId, id], onDelete: Restrict)
+  toUnit   Unit @relation("UnitTo", fields: [dealerId, toUnitId], references: [dealerId, id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, fromUnitId, toUnitId])
+  @@index([dealerId])
+}
+
+// ==========================================
+// WAREHOUSES
+// ==========================================
+
+model Warehouse {
+  id       String @id @default(uuid()) @db.Uuid
+  dealerId String @db.Uuid
+  branchId String @db.Uuid
+
+  name           String
+  code           String
+  address        String?
+  description    String?
+  status         WarehouseStatus  @default(ACTIVE)
+  stocks         WarehouseStock[]
+  stockMovements StockMovement[]
+  dealer         Dealer           @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  branch         Branch           @relation(fields: [dealerId, branchId], references: [dealerId, id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, id])
+  @@unique([branchId, code])
+  @@index([dealerId])
+  @@index([dealerId, branchId])
+  @@index([dealerId, status])
+}
+
+// ==========================================
+// PRODUCTS
+// ==========================================
+
+model Product {
+  id       String @id @default(uuid()) @db.Uuid
+  dealerId String @db.Uuid
+
+  categoryId String? @db.Uuid
+
+  name        String
+  sku         String
+  barcode     String?
+  description String?
+  imageUrl    String?
+
+  baseUnitId      String           @db.Uuid
+  purchaseUnitId  String?          @db.Uuid
+  salesUnitId     String?          @db.Uuid
+  warehouseStocks WarehouseStock[]
+  stockMovements  StockMovement[]
+
+  purchasePrice  Decimal @default(0) @db.Decimal(18, 4)
+  sellingPrice   Decimal @default(0) @db.Decimal(18, 4)
+  wholesalePrice Decimal @default(0) @db.Decimal(18, 4)
+  mrp            Decimal @default(0) @db.Decimal(18, 4)
+
+  vatRate Decimal @default(13) @db.Decimal(5, 2)
+
+  minStock Decimal @default(0) @db.Decimal(18, 4)
+
+  status ProductStatus @default(ACTIVE)
+
+  dealer       Dealer    @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+  category     Category? @relation(fields: [dealerId, categoryId], references: [dealerId, id], onDelete: Restrict)
+  baseUnit     Unit      @relation("ProductBaseUnit", fields: [dealerId, baseUnitId], references: [dealerId, id], onDelete: Restrict)
+  purchaseUnit Unit?     @relation("ProductPurchaseUnit", fields: [dealerId, purchaseUnitId], references: [dealerId, id], onDelete: Restrict)
+  salesUnit    Unit?     @relation("ProductSalesUnit", fields: [dealerId, salesUnitId], references: [dealerId, id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, id])
+  @@unique([dealerId, sku])
+  @@unique([dealerId, barcode])
+  @@index([dealerId])
+  @@index([dealerId, categoryId])
+  @@index([dealerId, status])
+  @@index([dealerId, name])
+}
+
+// ==========================================
+// WarehouseStock
+// ==========================================
+model WarehouseStock {
+  id          String @id @default(uuid()) @db.Uuid
+  dealerId    String @db.Uuid
+  warehouseId String @db.Uuid
+  productId   String @db.Uuid
+
+  quantity    Decimal @default(0) @db.Decimal(18, 4)
+  averageCost Decimal @default(0) @db.Decimal(18, 4)
+
+  warehouse Warehouse @relation(fields: [dealerId, warehouseId], references: [dealerId, id], onDelete: Restrict)
+  product   Product   @relation(fields: [dealerId, productId], references: [dealerId, id], onDelete: Restrict)
+  dealer    Dealer    @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([warehouseId, productId])
+  @@index([dealerId])
+  @@index([dealerId, productId])
+  @@index([dealerId, warehouseId])
+}
+
+// ==========================================
+// StockMovement
+// ==========================================
+
+model StockMovement {
+  id          String @id @default(uuid()) @db.Uuid
+  dealerId    String @db.Uuid
+  warehouseId String @db.Uuid
+  productId   String @db.Uuid
+
+  movementGroupId String? @db.Uuid
+
+  movementType StockMovementType
+
+  // Always store positive quantities.
+  quantity Decimal @db.Decimal(18, 4)
+
+  quantityBefore Decimal @db.Decimal(18, 4)
+  quantityAfter  Decimal @db.Decimal(18, 4)
+
+  unitCost  Decimal @default(0) @db.Decimal(18, 4)
+  totalCost Decimal @default(0) @db.Decimal(18, 4)
+
+  // Reference to the originating transaction.
+  referenceType String?
+  referenceId   String? @db.Uuid
+
+  notes String?
+
+  warehouse Warehouse @relation(fields: [dealerId, warehouseId], references: [dealerId, id], onDelete: Restrict)
+  product   Product   @relation(fields: [dealerId, productId], references: [dealerId, id], onDelete: Restrict)
+  dealer    Dealer    @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+
+  @@index([dealerId])
+  @@index([dealerId, productId, createdAt])
+  @@index([dealerId, warehouseId, createdAt])
+  @@index([dealerId, movementType])
+  @@index([movementGroupId])
+  @@index([referenceType, referenceId])
+}
+
+// ==========================================
+// DEALER
+// ==========================================
+
+model Dealer {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String           @unique
+  businessType    BusinessType?
+  panNumber       String?
+  vatNumber       String?
+  email           String?
+  phone           String?
+  address         String?
+  status          DealerStatus     @default(PENDING)
+  warehouseStocks WarehouseStock[]
+  stockMovements  StockMovement[]
+
+  ownerUserId String? @unique @db.Uuid
+  owner       User?   @relation("DealerOwner", fields: [id, ownerUserId], references: [dealerId, id], onDelete: Restrict)
+
+  categories Category[]
+  units      Unit[]
+  warehouses Warehouse[]
+  products   Product[]
+
+  users    User[]   @relation("DealerUsers")
+  branches Branch[]
+  roles    Role[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([id, ownerUserId])
+  @@index([status])
+  @@index([name])
+}
+
+// ==========================================
+// BRANCH
+// ==========================================
+
+model Branch {
+  id       String       @id @default(uuid()) @db.Uuid
+  dealerId String       @db.Uuid
+  name     String
+  code     String
+  address  String?
+  phone    String?
+  email    String?
+  isMain   Boolean      @default(false)
+  status   BranchStatus @default(ACTIVE)
+
+  dealer Dealer @relation(fields: [dealerId], references: [id], onDelete: Restrict)
+
+  warehouses Warehouse[]
+
+  userAccess UserBranch[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, code])
+  @@unique([dealerId, id])
+  @@index([dealerId])
+  @@index([dealerId, status])
+}
+
+// ==========================================
+// USER
+// ==========================================
+
+model User {
+  id String @id @default(uuid()) @db.Uuid
+
+  dealerId String? @db.Uuid
+  roleId   String  @db.Uuid
+
+  fullName     String
+  email        String? @unique
+  phone        String? @unique
+  passwordHash String
+
+  userType UserType
+  status   UserStatus @default(ACTIVE)
+
+  emailVerified Boolean @default(false)
+  phoneVerified Boolean @default(false)
+
+  lastLoginAt       DateTime?
+  passwordChangedAt DateTime?
+
+  dealer Dealer? @relation("DealerUsers", fields: [dealerId], references: [id], onDelete: Restrict)
+
+  ownedDealer Dealer? @relation("DealerOwner")
+
+  role          Role?          @relation(fields: [dealerId, roleId], references: [dealerId, id], onDelete: Restrict)
+  branchAccess  UserBranch[]
+  refreshTokens RefreshToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, id])
+  @@index([dealerId])
+  @@index([roleId])
+  @@index([userType, status])
+}
+
+// ==========================================
+// ROLE
+// ==========================================
+
+model Role {
+  id       String  @id @default(uuid()) @db.Uuid
+  dealerId String? @db.Uuid
+
+  name        String
+  description String?
+  isSystem    Boolean @default(false)
+
+  dealer Dealer? @relation(fields: [dealerId], references: [id], onDelete: Cascade)
+
+  users       User[]
+  permissions RolePermission[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([dealerId, id])
+  @@unique([dealerId, name])
+  @@index([dealerId])
+}
+
+// ==========================================
+// PERMISSION
+// ==========================================
+
+model Permission {
+  id String @id @default(uuid()) @db.Uuid
+
+  module      String
+  action      String
+  code        String  @unique
+  description String?
+
+  roles RolePermission[]
+
+  createdAt DateTime @default(now())
+
+  @@index([module])
+}
+
+// ==========================================
+// ROLE PERMISSION
+// ==========================================
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+// ==========================================
+// USER BRANCH ACCESS
+// ==========================================
+
+model UserBranch {
+  userId   String @db.Uuid
+  branchId String @db.Uuid
+  dealerId String @db.Uuid
+
+  user User @relation(fields: [dealerId, userId], references: [dealerId, id], onDelete: Cascade)
+
+  branch    Branch   @relation(fields: [dealerId, branchId], references: [dealerId, id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, branchId])
+  @@index([branchId])
+  @@index([dealerId])
+}
+
+// ==========================================
+// REFRESH TOKENS
+// ==========================================
+
+model RefreshToken {
+  id        String  @id @default(uuid()) @db.Uuid
+  sessionId String? @db.Uuid
+  userId    String  @db.Uuid
+
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([sessionId])
+}
