@@ -13,14 +13,30 @@ const router = Router();
 
 router.use(authenticate);
 
-router.post("/", authorize("categories.create"), createCategoryController);
+router.post(
+  "/",
+  authorize("dealer.categories.manage"),
+  createCategoryController,
+);
 
-router.get("/", authorize("categories.view"), getCategoriesController);
+router.get("/", authorize("dealer.categories.manage"), getCategoriesController);
 
-router.get("/:id", authorize("categories.view"), getCategoryByIdController);
+router.get(
+  "/:id",
+  authorize("dealer.categories.manage"),
+  getCategoryByIdController,
+);
 
-router.patch("/:id", authorize("categories.update"), updateCategoryController);
+router.patch(
+  "/:id",
+  authorize("dealer.categories.manage"),
+  updateCategoryController,
+);
 
-router.delete("/:id", authorize("categories.delete"), deleteCategoryController);
+router.delete(
+  "/:id",
+  authorize("dealer.categories.manage"),
+  deleteCategoryController,
+);
 
 export default router;

@@ -9,6 +9,11 @@ import { AppError } from "./utils/app-error";
 import authRoutes from "./modules/auth/auth.routes";
 import { authenticate } from "./middleware/auth.middleware";
 import categoryRoutes from "./modules/categories/category.routes";
+import unitRoutes from "./modules/units/unit.routes";
+import unitConversionRoutes from "./modules/unit-conversions/unit-conversion.routes";
+import warehouseRoutes from "./modules/warehouses/warehouse.routes";
+import productRoutes from "./modules/products/product.routes";
+import stockRoutes from './modules/inventory/stock.routes';
 
 const app = express();
 
@@ -61,6 +66,11 @@ app.get("/api/auth/me", authenticate, (req, res) => {
 // API routes
 app.use("/api/auth", authRoutes);
 app.use("/api/categories", categoryRoutes);
+app.use("/api/units", unitRoutes);
+app.use("/api/unit-conversions", unitConversionRoutes);
+app.use("/api/warehouses", warehouseRoutes);
+app.use("/api/products", productRoutes);
+app.use("/api/inventory", stockRoutes);
 
 // 404 handler
 app.use((_req, res) => {
