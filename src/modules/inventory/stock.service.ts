@@ -28,11 +28,27 @@ export async function createOpeningStock(
       },
       select: {
         id: true,
+        branchId: true,
       },
     });
 
     if (!warehouse) {
       throw new AppError("Warehouse not found or inactive.", 404);
+    }
+
+    if (context.userType !== "OWNER") {
+      const branchAssignment = await tx.userBranch.findFirst({
+        where: {
+          dealerId: context.dealerId,
+          userId: context.userId,
+          branchId: warehouse.branchId,
+        },
+        select: { userId: true },
+      });
+
+      if (!branchAssignment) {
+        throw new AppError("You do not have access to this warehouse.", 403);
+      }
     }
 
     const product = await tx.product.findFirst({
@@ -109,6 +125,7 @@ export async function getWarehouseStocks(
     lowStockOnly?: boolean;
   },
 ) {
+  // Validate the requested warehouse.
   const warehouse = filters.warehouseId
     ? await prisma.warehouse.findFirst({
         where: {
@@ -118,12 +135,65 @@ export async function getWarehouseStocks(
         },
         select: {
           id: true,
+          branchId: true,
         },
       })
     : null;
 
   if (filters.warehouseId && !warehouse) {
     throw new AppError("Warehouse not found or inactive.", 404);
+  }
+
+  // Check access to a specifically requested warehouse.
+  if (warehouse && context.userType !== "OWNER") {
+    const assignment = await prisma.userBranch.findFirst({
+      where: {
+        dealerId: context.dealerId,
+        userId: context.userId,
+        branchId: warehouse.branchId,
+      },
+      select: { userId: true },
+    });
+
+    if (!assignment) {
+      throw new AppError("You do not have access to this warehouse.", 403);
+    }
+  }
+
+  // Restrict staff to their assigned branches.
+  let branchIds: string[] | undefined;
+
+  if (context.userType !== "OWNER") {
+    const assignments = await prisma.userBranch.findMany({
+      where: {
+        dealerId: context.dealerId,
+        userId: context.userId,
+      },
+      select: {
+        branchId: true,
+      },
+    });
+
+    branchIds = assignments.map((assignment) => assignment.branchId);
+
+    if (branchIds.length === 0) {
+      return [];
+    }
+  }
+
+  // Combine product filters without overwriting either condition.
+  const productWhere: Prisma.ProductWhereInput = {};
+
+  if (filters.search) {
+    productWhere.OR = [
+      { name: { contains: filters.search, mode: "insensitive" } },
+      { sku: { contains: filters.search, mode: "insensitive" } },
+      { barcode: { contains: filters.search, mode: "insensitive" } },
+    ];
+  }
+
+  if (filters.lowStockOnly) {
+    productWhere.minStock = { gt: 0 };
   }
 
   const stocks = await prisma.warehouseStock.findMany({
@@ -138,42 +208,20 @@ export async function getWarehouseStocks(
         productId: filters.productId,
       }),
 
-      ...(filters.search && {
+      ...(Object.keys(productWhere).length > 0 && {
         product: {
-          is: {
-            OR: [
-              {
-                name: {
-                  contains: filters.search,
-                  mode: "insensitive",
-                },
-              },
-              {
-                sku: {
-                  contains: filters.search,
-                  mode: "insensitive",
-                },
-              },
-              {
-                barcode: {
-                  contains: filters.search,
-                  mode: "insensitive",
-                },
-              },
-            ],
-          },
+          is: productWhere,
         },
       }),
 
-      ...(filters.lowStockOnly && {
-        product: {
-          is: {
-            minStock: {
-              gt: 0,
-            },
-          },
+      warehouse: {
+        is: {
+          status: "ACTIVE",
+          ...(branchIds && {
+            branchId: { in: branchIds },
+          }),
         },
-      }),
+      },
     },
     include: {
       warehouse: {
@@ -181,6 +229,7 @@ export async function getWarehouseStocks(
           id: true,
           name: true,
           code: true,
+          branchId: true,
         },
       },
       product: {
